@@ -53,19 +53,26 @@ router.get('/:id/history', auth, async (req, res) => {
 
 router.post('/', auth, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
-  const { first_name, last_name, email, phone, address } = req.body;
+  const { first_name, last_name, email, phone, address, individual_discount } = req.body;
   const firstName = typeof first_name === 'string' ? first_name.trim() : '';
   const lastName = typeof last_name === 'string' ? last_name.trim() : '';
   const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+  const hasIndividualDiscount = individual_discount != null &&
+    !(typeof individual_discount === 'string' && individual_discount.trim() === '');
   if (!firstName || !lastName || firstName.length > 80 || lastName.length > 80 ||
       (cleanEmail && (cleanEmail.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) ||
       (cleanPhone && !/^\d{1,10}$/.test(cleanPhone)))
     return res.status(400).json({ error: 'Enter valid names, email, and a phone number of up to 10 digits' });
+  if (hasIndividualDiscount &&
+      (typeof individual_discount !== 'number' && typeof individual_discount !== 'string' ||
+       !Number.isFinite(Number(individual_discount)) || Number(individual_discount) < 0 || Number(individual_discount) > 100))
+    return res.status(400).json({ error: 'individual_discount must be between 0 and 100' });
   try {
     const { rows: result } = await pool.query(
-      'INSERT INTO Customer (first_name,last_name,email,phone,address) VALUES ($1,$2,$3,$4,$5) RETURNING customer_id',
-      [firstName, lastName, cleanEmail||null, cleanPhone||null, address||null]
+      'INSERT INTO Customer (first_name,last_name,email,phone,address,individual_discount) VALUES ($1,$2,$3,$4,$5,$6) RETURNING customer_id',
+      [firstName, lastName, cleanEmail||null, cleanPhone||null, address||null,
+        hasIndividualDiscount ? Number(individual_discount) : null]
     );
     res.status(201).json({ message: 'Customer added', customer_id: result[0].customer_id });
   } catch (err) {

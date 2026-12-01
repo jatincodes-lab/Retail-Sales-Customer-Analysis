@@ -89,6 +89,16 @@ router.post('/', auth, async (req, res) => {
     if (!Number.isFinite(baseDiscount) || baseDiscount < 0 || baseDiscount > 100)
       throw new Error('The registered customer discount setting is invalid');
 
+    let customerDiscount = baseDiscount;
+    if (customer_id != null) {
+      const { rows: customers } = await client.query(
+        'SELECT individual_discount FROM customer WHERE customer_id=$1 FOR SHARE', [customer_id]);
+      if (!customers.length) {
+        const error = new Error('Customer not found'); error.status = 404; throw error;
+      }
+      if (customers[0].individual_discount != null) customerDiscount = Number(customers[0].individual_discount);
+    }
+
     const { rows: sales } = await client.query(
       'INSERT INTO sale(customer_id) VALUES($1) RETURNING sale_id', [customer_id || null]);
     const saleId = sales[0].sale_id;
@@ -113,7 +123,7 @@ router.post('/', auth, async (req, res) => {
           discount_all / 100 + CASE WHEN $4 THEN discount_registered / 100 + $5::numeric / 100 ELSE 0 END,
           0.9)),2),product_name,cost_price,false
         FROM product WHERE product_id=$2`,
-      [saleId, productId, quantity, registered, baseDiscount]);
+      [saleId, productId, quantity, registered, customerDiscount]);
     }
 
     const { rows: totals } = await client.query(`

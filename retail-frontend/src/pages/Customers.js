@@ -13,7 +13,7 @@ export default function Customers() {
   const [tab,          setTab]          = useState('all');
   const [search,       setSearch]       = useState('');
   const [msg,          setMsg]          = useState({ text:'', type:'' });
-  const [form,         setForm]         = useState({ first_name:'', last_name:'', email:'', phone:'', address:'' });
+  const [form,         setForm]         = useState({ first_name:'', last_name:'', email:'', phone:'', address:'', individual_discount:'' });
   const [historyModal, setHistoryModal] = useState(null);
   const [history,      setHistory]      = useState([]);
   const [globalDiscount, setGlobalDiscount] = useState(5);
@@ -40,7 +40,7 @@ export default function Customers() {
       await api.post('/customers', form);
       flash('Customer added!');
       setShowAdd(false);
-      setForm({ first_name:'', last_name:'', email:'', phone:'', address:'' });
+      setForm({ first_name:'', last_name:'', email:'', phone:'', address:'', individual_discount:'' });
       load();
     } catch (err) { flash(err.response?.data?.error || 'Error', 'error'); }
   };
@@ -137,6 +137,10 @@ export default function Customers() {
             <div className="form-group"><label>Address</label>
               <input className="form-input" value={form.address}
                 onChange={e => setForm({...form,address:e.target.value})} /></div>
+            <div className="form-group"><label>Individual Discount (%)</label>
+              <input className="form-input" type="number" min="0" max="100" step="0.01" value={form.individual_discount}
+                onChange={e => setForm({...form,individual_discount:e.target.value})} placeholder={`Leave blank to use global ${globalDiscount}%`} />
+            </div>
             <div style={{display:'flex',gap:10}}>
                 <LoadingButton type="submit" className="btn btn-primary btn-sm" loading={isLoading('add-customer')} loadingLabel="Adding…">Add Customer</LoadingButton>
                 <button type="button" className="btn btn-outline" onClick={()=>setShowAdd(false)}>Cancel</button>
@@ -188,7 +192,7 @@ export default function Customers() {
                     <td style={{ color:'#64748b', fontSize:12 }}>{c.phone||'—'}</td>
                     <td>{c.total_orders||0}</td>
                     <td style={{ fontWeight:600, color:'#16a34a' }}>{fmt(c.total_spent)}</td>
-                    <td><span className="badge badge-green">{globalDiscount}% off</span></td>
+                    <td><span className="badge badge-green">{c.individual_discount == null ? globalDiscount : Number(c.individual_discount)}%{c.individual_discount == null ? '' : ' individual'} off</span></td>
                     <td style={{ color:'#64748b', fontSize:12 }}>{new Date(c.registration_date).toLocaleDateString()}</td>
                     <td><LoadingButton className="btn btn-outline btn-sm" onClick={run(`history-${c.customer_id}`, () => openHistory(c))} loading={isLoading(`history-${c.customer_id}`)} loadingLabel="Loading…">History</LoadingButton></td>
                   </tr>

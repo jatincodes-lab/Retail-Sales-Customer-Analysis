@@ -33,7 +33,10 @@ export default function NewSale() {
   }, []);
 
   const isRegistered = !!customerId;
-  const discountRate = isRegistered ? globalDiscount / 100 : 0;
+  const selectedCustomer = customers.find(c => String(c.customer_id) === customerId);
+  const customerDiscount = selectedCustomer?.individual_discount == null
+    ? globalDiscount : Number(selectedCustomer.individual_discount);
+  const discountRate = isRegistered ? customerDiscount / 100 : 0;
 
   const filtered = products.filter(p =>
     p.product_name.toLowerCase().includes(search.toLowerCase()) ||
@@ -100,7 +103,7 @@ export default function NewSale() {
     <div className="content">
       <h1 className="page-title">New Sale</h1>
       <p className="page-sub">
-        Registered customers get <strong>{globalDiscount}%</strong> discount automatically
+        Registered customers get their individual discount or the global <strong>{globalDiscount}%</strong> discount automatically
       </p>
 
       {msg.text && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
@@ -121,7 +124,7 @@ export default function NewSale() {
                 ))}
               </select>
               {isRegistered && (
-                <span className="badge badge-green" style={{ whiteSpace:'nowrap' }}>🎉 {globalDiscount}% Discount</span>
+                <span className="badge badge-green" style={{ whiteSpace:'nowrap' }}>🎉 {customerDiscount}% Discount</span>
               )}
             </div>
           </div>
@@ -210,7 +213,7 @@ export default function NewSale() {
                 </div>
                 {discountAmt > 0 && (
                   <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6 }}>
-                    <span style={{ color:'#16a34a', fontSize:13 }}>🎉 Discount ({globalDiscount}%)</span>
+                    <span style={{ color:'#16a34a', fontSize:13 }}>🎉 Savings</span>
                     <span style={{ color:'#16a34a', fontSize:13 }}>− {fmt(discountAmt)}</span>
                   </div>
                 )}

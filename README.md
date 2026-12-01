@@ -78,6 +78,7 @@ retail-system/
 ├── schema.sql                      ← PostgreSQL base schema and sample data
 ├── sql_budget_profit.sql           ← PostgreSQL HR + budget + profit schema
 ├── sql_sale_snapshots.sql          ← Preserve item cost/name when each sale is made
+├── sql_customer_discounts.sql      ← Optional per-customer discount overrides
 ├── README.md
 ├── retail-backend/
 │   ├── server.js                   ← Express entry point (port 5001)
@@ -123,7 +124,7 @@ retail-system/
 - Node.js 20+ and PostgreSQL 16+
 
 ### Step 1 — Database
-Create the database, then run all three scripts in order from the repository root:
+Create the database, then run all four scripts in order from the repository root:
 The first two scripts create a fresh database and sample data. The third adds sale-time snapshots and can also upgrade an existing database.
 
 ```bash
@@ -132,9 +133,10 @@ createdb -O retail_app retail_db
 psql -U retail_app -v ON_ERROR_STOP=1 -d retail_db -f schema.sql
 psql -U retail_app -v ON_ERROR_STOP=1 -d retail_db -f sql_budget_profit.sql
 psql -U retail_app -v ON_ERROR_STOP=1 -d retail_db -f sql_sale_snapshots.sql
+psql -U retail_app -v ON_ERROR_STOP=1 -d retail_db -f sql_customer_discounts.sql
 ```
 
-For an existing database, apply `sql_sale_snapshots.sql` once after the other schema scripts and before deploying the current backend. It backfills earlier sale lines from the product's current cost and marks those values as estimates; correct them manually if the original costs are known. It also creates the persistent login throttle and idempotency tables used by the backend.
+For an existing database, apply `sql_sale_snapshots.sql` and `sql_customer_discounts.sql` after the other schema scripts and before deploying the current backend. The snapshots script backfills earlier sale lines from the product's current cost and marks those values as estimates; correct them manually if the original costs are known. It also creates the persistent login throttle and idempotency tables used by the backend. The customer discount script adds an optional 0–100% override; existing customers keep using the global discount.
 
 ### Step 2 — Backend
 ```bash
