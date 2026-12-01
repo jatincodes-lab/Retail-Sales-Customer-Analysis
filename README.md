@@ -89,7 +89,7 @@ retail-system/
 │       ├── auth.js                 ← Login
 │       ├── products.js             ← CRUD + restock + edit + discounts
 │       ├── sales.js                ← Sale creation + date filter
-│       ├── customers.js            ← Customers + history + discount setting
+│       ├── customers.js            ← Customers + edit + history + discount setting
 │       ├── suppliers.js            ← Suppliers + purchase history
 │       ├── categories.js
 │       ├── employees.js            ← HR: employees, duties, salary
@@ -108,7 +108,7 @@ retail-system/
             ├── Products.js         ← Inventory + edit + restock
             ├── NewSale.js          ← POS cart with live discount
             ├── Sales.js            ← History + date filter
-            ├── Customers.js        ← List + history + discount setting
+            ├── Customers.js        ← List + edit + history + discount setting
             ├── Suppliers.js        ← Cards + purchase history
             ├── Categories.js
             ├── Employees.js        ← HR management
@@ -185,6 +185,7 @@ Set `TEST_DATABASE_URL` to a disposable PostgreSQL database where the user can c
 | GET | `/api/sales` | Yes | Sales history (vw_sales_summary) |
 | POST | `/api/sales` | Yes | Create sale with discount + stock update |
 | GET | `/api/customers` | Yes | All customers |
+| PATCH | `/api/customers/:id` | Admin | Update customer details and discount |
 | GET | `/api/customers/top` | Yes | Above-average spenders (subquery) |
 | GET | `/api/suppliers` | Yes | Suppliers with category labels |
 | GET | `/api/dashboard` | Yes | Live stats + all views |
@@ -193,4 +194,4 @@ Set `TEST_DATABASE_URL` to a disposable PostgreSQL database where the user can c
 
 ## 🔗 Repository
 
-[github.com/SMPanther/retail-system](https://github.com/SMPanther/retail-system)
+[github.com/jatincodes-lab/Retail-Sales-Customer-Analysis](https://github.com/jatincodes-lab/Retail-Sales-Customer-Analysis)

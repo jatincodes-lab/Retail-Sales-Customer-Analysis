@@ -3,6 +3,15 @@ const pool    = require('../config/db');
 const auth    = require('../middleware/auth');
 const sendError = require('../utils/errors');
 const router  = express.Router();
+const customerFields = new Set(['first_name', 'last_name', 'email', 'phone', 'address', 'individual_discount']);
+const normalizeDiscount = value => {
+  if (value == null || typeof value === 'string' && !value.trim()) return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return false;
+  const text = String(value).trim();
+  const discount = Number(text);
+  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text) && Number.isFinite(discount) && discount <= 100
+    ? discount : false;
+};
 
 router.get('/', auth, async (req, res) => {
   try {
@@ -51,28 +60,93 @@ router.get('/:id/history', auth, async (req, res) => {
   } catch (err) { sendError(res, err); }
 });
 
+router.patch('/:id', auth, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+  if (!/^[1-9]\d*$/.test(req.params.id) || Number(req.params.id) > 2147483647)
+    return res.status(400).json({ error: 'Invalid customer id' });
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body))
+    return res.status(400).json({ error: 'Customer fields are required' });
+
+  const fields = Object.keys(req.body);
+  if (!fields.length || fields.some(field => !customerFields.has(field)))
+    return res.status(400).json({ error: 'Provide valid customer fields to update' });
+
+  const updates = {};
+  for (const field of ['first_name', 'last_name']) {
+    if (!Object.hasOwn(req.body, field)) continue;
+    const value = typeof req.body[field] === 'string' ? req.body[field].trim() : '';
+    if (!value || value.length > 80)
+      return res.status(400).json({ error: `${field} must be between 1 and 80 characters` });
+    updates[field] = value;
+  }
+
+  if (Object.hasOwn(req.body, 'email')) {
+    const value = req.body.email == null ? '' : typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : null;
+    if (value === null || value && (value.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    updates.email = value || null;
+  }
+
+  if (Object.hasOwn(req.body, 'phone')) {
+    const value = req.body.phone == null ? '' : typeof req.body.phone === 'string' ? req.body.phone.trim() : null;
+    if (value === null || value && !/^\d{1,10}$/.test(value))
+      return res.status(400).json({ error: 'Phone must contain up to 10 digits' });
+    updates.phone = value || null;
+  }
+
+  if (Object.hasOwn(req.body, 'address')) {
+    if (req.body.address != null && typeof req.body.address !== 'string')
+      return res.status(400).json({ error: 'Address must be text' });
+    updates.address = typeof req.body.address === 'string' && req.body.address.trim() ? req.body.address.trim() : null;
+  }
+
+  if (Object.hasOwn(req.body, 'individual_discount')) {
+    updates.individual_discount = normalizeDiscount(req.body.individual_discount);
+    if (updates.individual_discount === false)
+      return res.status(400).json({ error: 'individual_discount must be between 0 and 100 with at most 2 decimal places' });
+  }
+
+  try {
+    const values = Object.values(updates);
+    const assignments = Object.keys(updates).map((field, index) => `${field}=$${index + 1}`);
+    values.push(Number(req.params.id));
+    const { rows } = await pool.query(
+      `UPDATE Customer SET ${assignments.join(', ')} WHERE customer_id=$${values.length}
+       RETURNING customer_id,first_name,last_name,email,phone,address,individual_discount,registration_date`,
+      values
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Customer not found' });
+    res.json({ message: 'Customer updated', customer: rows[0] });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Email already exists' });
+    sendError(res, err);
+  }
+});
+
 router.post('/', auth, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body))
+    return res.status(400).json({ error: 'Customer fields are required' });
   const { first_name, last_name, email, phone, address, individual_discount } = req.body;
   const firstName = typeof first_name === 'string' ? first_name.trim() : '';
   const lastName = typeof last_name === 'string' ? last_name.trim() : '';
+  if (email != null && typeof email !== 'string' || phone != null && typeof phone !== 'string' || address != null && typeof address !== 'string')
+    return res.status(400).json({ error: 'Email, phone, and address must be text' });
   const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
-  const hasIndividualDiscount = individual_discount != null &&
-    !(typeof individual_discount === 'string' && individual_discount.trim() === '');
+  const cleanAddress = typeof address === 'string' && address.trim() ? address.trim() : null;
+  const normalizedDiscount = normalizeDiscount(individual_discount);
   if (!firstName || !lastName || firstName.length > 80 || lastName.length > 80 ||
       (cleanEmail && (cleanEmail.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) ||
       (cleanPhone && !/^\d{1,10}$/.test(cleanPhone)))
     return res.status(400).json({ error: 'Enter valid names, email, and a phone number of up to 10 digits' });
-  if (hasIndividualDiscount &&
-      (typeof individual_discount !== 'number' && typeof individual_discount !== 'string' ||
-       !Number.isFinite(Number(individual_discount)) || Number(individual_discount) < 0 || Number(individual_discount) > 100))
-    return res.status(400).json({ error: 'individual_discount must be between 0 and 100' });
+  if (normalizedDiscount === false)
+    return res.status(400).json({ error: 'individual_discount must be between 0 and 100 with at most 2 decimal places' });
   try {
     const { rows: result } = await pool.query(
       'INSERT INTO Customer (first_name,last_name,email,phone,address,individual_discount) VALUES ($1,$2,$3,$4,$5,$6) RETURNING customer_id',
-      [firstName, lastName, cleanEmail||null, cleanPhone||null, address||null,
-        hasIndividualDiscount ? Number(individual_discount) : null]
+      [firstName, lastName, cleanEmail||null, cleanPhone||null, cleanAddress,
+        normalizedDiscount]
     );
     res.status(201).json({ message: 'Customer added', customer_id: result[0].customer_id });
   } catch (err) {
