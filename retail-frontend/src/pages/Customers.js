@@ -10,10 +10,11 @@ export default function Customers() {
   const [topCustomers, setTopCustomers] = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [showAdd,      setShowAdd]      = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
   const [tab,          setTab]          = useState('all');
   const [search,       setSearch]       = useState('');
   const [msg,          setMsg]          = useState({ text:'', type:'' });
-  const [form,         setForm]         = useState({ first_name:'', last_name:'', email:'', phone:'', address:'' });
+  const [form,         setForm]         = useState({ first_name:'', last_name:'', email:'', phone:'', address:'', individual_discount:'' });
   const [historyModal, setHistoryModal] = useState(null);
   const [history,      setHistory]      = useState([]);
   const [globalDiscount, setGlobalDiscount] = useState(5);
@@ -34,14 +35,40 @@ export default function Customers() {
   };
   useEffect(() => { load(); }, []);
 
-  const addCustomer = async e => {
+  const openAddCustomer = () => {
+    setEditingCustomer(null);
+    setForm({ first_name:'', last_name:'', email:'', phone:'', address:'', individual_discount:'' });
+    setShowAdd(true);
+  };
+
+  const openEditCustomer = customer => {
+    setEditingCustomer(customer);
+    setForm({
+      first_name: customer.first_name || '', last_name: customer.last_name || '',
+      email: customer.email || '', phone: customer.phone || '', address: customer.address || '',
+      individual_discount: customer.individual_discount ?? '',
+    });
+    setShowAdd(true);
+  };
+
+  const closeCustomerForm = () => {
+    setShowAdd(false);
+    setEditingCustomer(null);
+  };
+
+  const saveCustomer = async e => {
     e.preventDefault();
     try {
-      await api.post('/customers', form);
-      flash('Customer added!');
-      setShowAdd(false);
-      setForm({ first_name:'', last_name:'', email:'', phone:'', address:'' });
-      load();
+      if (editingCustomer) {
+        await api.patch(`/customers/${editingCustomer.customer_id}`, form);
+        flash('Customer updated!');
+      } else {
+        await api.post('/customers', form);
+        flash('Customer added!');
+      }
+      closeCustomerForm();
+      setForm({ first_name:'', last_name:'', email:'', phone:'', address:'', individual_discount:'' });
+      load().catch(() => flash('Customer saved, but the list could not refresh', 'error'));
     } catch (err) { flash(err.response?.data?.error || 'Error', 'error'); }
   };
 
@@ -79,7 +106,7 @@ export default function Customers() {
           <h1 className="page-title">Customers</h1>
           <p className="page-sub">{customers.length} registered customers</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
+        <button className="btn btn-primary" onClick={showAdd ? closeCustomerForm : openAddCustomer}>
           {showAdd ? '✕ Cancel' : '+ Add Customer'}
         </button>
       </div>
@@ -116,10 +143,10 @@ export default function Customers() {
       {msg.text && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
 
       {showAdd && (
-        <div className="overlay" onClick={()=>setShowAdd(false)}>
-          <div className="modal" style={{maxWidth:600}} role="dialog" aria-modal="true" aria-labelledby="add-customer-title" onClick={e=>e.stopPropagation()}>
-          <h3 id="add-customer-title">Add Customer</h3>
-          <form onSubmit={run('add-customer', addCustomer)}>
+        <div className="overlay" onClick={closeCustomerForm}>
+          <div className="modal" style={{maxWidth:600}} role="dialog" aria-modal="true" aria-labelledby="customer-form-title" onClick={e=>e.stopPropagation()}>
+          <h3 id="customer-form-title">{editingCustomer ? 'Edit Customer' : 'Add Customer'}</h3>
+          <form onSubmit={run('save-customer', saveCustomer)}>
             <div className="form-grid">
               <div className="form-group"><label>First Name</label>
                 <input className="form-input" value={form.first_name}
@@ -137,9 +164,13 @@ export default function Customers() {
             <div className="form-group"><label>Address</label>
               <input className="form-input" value={form.address}
                 onChange={e => setForm({...form,address:e.target.value})} /></div>
+            <div className="form-group"><label>Individual Discount (%)</label>
+              <input className="form-input" type="number" min="0" max="100" step="0.01" value={form.individual_discount}
+                onChange={e => setForm({...form,individual_discount:e.target.value})} placeholder={`Leave blank to use global ${globalDiscount}%`} />
+            </div>
             <div style={{display:'flex',gap:10}}>
-                <LoadingButton type="submit" className="btn btn-primary btn-sm" loading={isLoading('add-customer')} loadingLabel="Adding…">Add Customer</LoadingButton>
-                <button type="button" className="btn btn-outline" onClick={()=>setShowAdd(false)}>Cancel</button>
+                <LoadingButton type="submit" className="btn btn-primary btn-sm" loading={isLoading('save-customer')} loadingLabel={editingCustomer ? 'Saving…' : 'Adding…'}>{editingCustomer ? 'Save Changes' : 'Add Customer'}</LoadingButton>
+                <button type="button" className="btn btn-outline" onClick={closeCustomerForm}>Cancel</button>
               </div>
           </form>
         </div>
@@ -180,7 +211,7 @@ export default function Customers() {
           <div className="card" style={{ padding:0, overflow:'hidden' }}>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Orders</th><th>Total Spent</th><th>Discount</th><th>Registered</th><th></th></tr></thead>
+                <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Orders</th><th>Total Spent</th><th>Discount</th><th>Registered</th><th>Actions</th></tr></thead>
                 <tbody>{filtered.map(c=>(
                   <tr key={c.customer_id}>
                     <td style={{ fontWeight:600 }}>{c.first_name} {c.last_name}</td>
@@ -188,9 +219,12 @@ export default function Customers() {
                     <td style={{ color:'#64748b', fontSize:12 }}>{c.phone||'—'}</td>
                     <td>{c.total_orders||0}</td>
                     <td style={{ fontWeight:600, color:'#16a34a' }}>{fmt(c.total_spent)}</td>
-                    <td><span className="badge badge-green">{globalDiscount}% off</span></td>
+                    <td><span className="badge badge-green">{c.individual_discount == null ? globalDiscount : Number(c.individual_discount)}%{c.individual_discount == null ? '' : ' individual'} off</span></td>
                     <td style={{ color:'#64748b', fontSize:12 }}>{new Date(c.registration_date).toLocaleDateString()}</td>
-                    <td><LoadingButton className="btn btn-outline btn-sm" onClick={run(`history-${c.customer_id}`, () => openHistory(c))} loading={isLoading(`history-${c.customer_id}`)} loadingLabel="Loading…">History</LoadingButton></td>
+                    <td><div style={{display:'flex',gap:6}}>
+                      <button className="btn btn-outline btn-sm" onClick={() => openEditCustomer(c)}>Edit</button>
+                      <LoadingButton className="btn btn-outline btn-sm" onClick={run(`history-${c.customer_id}`, () => openHistory(c))} loading={isLoading(`history-${c.customer_id}`)} loadingLabel="Loading…">History</LoadingButton>
+                    </div></td>
                   </tr>
                 ))}</tbody>
               </table>

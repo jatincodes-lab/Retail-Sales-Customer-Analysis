@@ -40,6 +40,7 @@ CREATE TABLE customer (
     email varchar(100) UNIQUE,
     phone varchar(20),
     address text,
+    individual_discount numeric(5,2) CHECK (individual_discount BETWEEN 0 AND 100),
     registration_date date NOT NULL DEFAULT CURRENT_DATE
 );
 
